@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solar System Event Time Converter (SCT → Local)</title>
+  <style>
+    body { font-family: system-ui, Roboto, Arial, sans-serif; margin: 16px; }
+    .card { border: 1px solid #ddd; border-radius: 14px; padding: 16px; margin: 12px 0; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    label { font-weight: 600; }
+    input, select, button { padding: 8px 10px; border-radius: 10px; border: 1px solid #ccc; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid #eee; padding: 8px; text-align: left; }
+    th { background: #fafafa; position: sticky; top: 0; }
+    .small { color: #555; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>Solar System Event Time Converter <span class="small">(SCT → Local)</span></h2>
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>SCT Date-Time (UTC-like):</label><br>
+        <input type="datetime-local" id="sct" value="2025-10-20T08:00">
+      </div>
+      <div>
+        <label>Venue Longitude (°, east +):</label><br>
+        <input type="number" id="lon" step="0.1" value="0">
+      </div>
+      <div>
+        <label>Show only:</label><br>
+        <select id="filter">
+          <option value="all">All worlds</option>
+          <option value="planets">Planets only</option>
+          <option value="moons">Moons only</option>
+        </select>
+      </div>
+      <div style="align-self:flex-end">
+        <button id="go">Convert</button>
+      </div>
+    </div>
+    <div class="small" style="margin-top:8px">Epoch: 2025-01-01 00:00:00 SCT is 00:00 at 0° longitude on every world.</div>
+  </div>
+
+  <div class="card">
+    <table id="out">
+      <thead>
+        <tr>
+          <th>World</th>
+          <th>Local civil day (h)</th>
+          <th>Local time (24h clock)</th>
+          <th>Local date (cycles since 2025‑01‑01)</th>
+          <th>Scale factor (1 local hr = X SCT min)</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+<script>
+const BODIES = [
+  ["Mercury", 175.94*24],
+  ["Venus", 116.75*24],
+  ["Earth", 24.0],
+  ["Moon (Earth)", 29.5306*24],
+  ["Mars", 24 + 39/60 + 35/3600],
+  ["Jupiter", 9 + 55/60 + 29/3600],
+  ["Saturn", 10 + 33/60 + 38/3600],
+  ["Uranus", 17 + 14/60],
+  ["Neptune", 16 + 6/60],
+  ["Pluto (dwarf)", 6.3872*24],
+  ["Phobos (Mars)", 7 + 39/60],
+  ["Deimos (Mars)", 30.35],
+  ["Io (Jupiter)", 1.769*24],
+  ["Europa (Jupiter)", 3.551*24],
+  ["Ganymede (Jupiter)", 7.155*24],
+  ["Callisto (Jupiter)", 16.689*24],
+  ["Titan (Saturn)", 15.945*24],
+  ["Enceladus (Saturn)", 1.370*24],
+  ["Triton (Neptune)", 5.877*24],
+];
+
+const EPOCH = new Date("2025-01-01T00:00:00Z"); // SCT epoch
+
+function posmod(x, m){ const r = x % m; return r >= 0 ? r : r + m; }
+
+function fmtTimeFromSeconds(sec){
+  // sec is on a 24h local clock [0..86400)
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600)/60);
+  const s = Math.round(sec % 60);
+  const hh = String((h===24)?0:h).padStart(2,'0');
+  const mm = String(m).padStart(2,'0');
+  const ss = String((s===60)?0:s).padStart(2,'0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+function convert(){
+  const sctStr = document.getElementById("sct").value;
+  const lon = parseFloat(document.getElementById("lon").value || "0");
+  const filter = document.getElementById("filter").value;
+
+  // Treat input as UTC by appending "Z" if not present
+  const sct = new Date(sctStr.includes("Z") ? sctStr : sctStr + "Z");
+  const deltaSec = (sct - EPOCH) / 1000;
+
+  const tbody = document.querySelector("#out tbody");
+  tbody.innerHTML = "";
+
+  for(const [name, dayHours] of BODIES){
+    const isMoon = name.includes("(");
+    if(filter==="planets" && isMoon) continue;
+    if(filter==="moons" && !isMoon) continue;
+
+    const daySec = dayHours * 3600;
+    const lonShift = (lon/360)*daySec;
+    const localTOD = posmod(deltaSec + lonShift, daySec);
+    const scale = 86400/daySec;
+    const localClockSec = localTOD * scale;
+    const localDateCycles = Math.floor((deltaSec + lonShift)/daySec);
+    const scaleMinutes = (daySec/24)/60;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${name}</td>
+      <td>${dayHours.toFixed(3)}</td>
+      <td>${fmtTimeFromSeconds(localClockSec)}</td>
+      <td>Day ${localDateCycles >= 0 ? "+"+localDateCycles : localDateCycles} since epoch</td>
+      <td>${scaleMinutes.toFixed(3)}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+document.getElementById("go").addEventListener("click", convert);
+convert();
+</script>
+</body>
+</html>
